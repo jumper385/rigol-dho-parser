@@ -86,6 +86,14 @@ python main.py -i /path/to/input.csv --decimate 4
 python main.py -i /path/to/input.csv --decimate 8
 ```
 
+### Changing Thresholds for Logic Levels
+
+You can change the thresholding for measurements that are not in the 3.3V range. By default, the cutoff threshold is 1.5V however, you can change this.
+
+```bash
+python main.py -i /path/to/input.csv -t 0.15
+```
+
 Notes:
 
 - The time increment scales by the decimation factor, so timestamps stay correct.
