@@ -10,11 +10,26 @@ from datetime import datetime
 from pathlib import Path
 import re
 
+###############
+# CSV PARSING #
+###############
+def detect_parsing_strategy(file_path: Path) -> str:
+    """
+    Detects the parsing strategy based on the file content.
+    """
+    # Read the first few lines of the file to determine its structure
+    with open(file_path, 'r') as f:
+        first_line = f.readline()
+        if 'tInc' in first_line:
+            return 'rigol'
+        else:
+            return 'hantek'
+
 ################
 # BASE FUNCTIONS
 ################
 # get sampling config
-def get_samplig_config(file_path: Path):
+def get_sampling_config(file_path: Path):
     """
     Looks at the top col and finds the channels 
         CH1V,CH2V,t0 =-3.000000e-02, tInc = 1.600000e-09,
@@ -25,12 +40,39 @@ def get_samplig_config(file_path: Path):
     input: file path
     output: list of channels AND sampling config
     """
-    csv_reader = csv.reader(open(file_path, 'r'))
-    row1 = csv_reader.__next__()
-    # find number of channel names of CHXX
-    channels = [item for item in row1 if re.match(r'CH\d+V', item)]
-    sample_rate_entry = [item for item in row1 if 'tInc' in item][0] # there should only be one tInc entry
-    sample_rate = 1/float(sample_rate_entry.split('=')[-1])
+    sample_rate_entry = None
+    channels = None
+
+    if detect_parsing_strategy(file_path) == 'rigol':
+        # Rigol specific parsing
+        csv_reader = csv.reader(open(file_path, 'r'))
+        row1 = csv_reader.__next__()
+        # find number of channel names of CHXX
+        channels = [item for item in row1 if re.match(r'CH\d+V', item)]
+
+        sample_rate_entry = [item for item in row1 if 'tInc' in item][0] # there should only be one tInc entry
+        print(sample_rate_entry)
+        sample_rate_entry = float(sample_rate_entry.split('=')[-1])
+    
+    if detect_parsing_strategy(file_path) == 'hantek':
+        csv_reader = csv.reader(open(file_path, 'r'))
+        row1 = csv_reader.__next__()
+        # find number of channel names of CHXX
+        channels = [item for item in row1 if re.match(r'CH\d', item)]
+
+        # find the sample rate by taking first two rows and finding delta between the two samples 
+        # assumes sampling time is the same
+        row2 = csv_reader.__next__()
+        row3 = csv_reader.__next__()
+        sample_rate_entry = float(row3[0]) - float(row2[0])
+
+    if sample_rate_entry is None:
+        raise ValueError("Could not find sampling rate in the file.")
+    
+    if channels is None:
+        raise ValueError("Could not find channel names in the file.")
+
+    sample_rate = 1/float(sample_rate_entry)
 
     return channels, sample_rate
     
@@ -39,7 +81,7 @@ def identify_sampling_rate(file_path: Path) -> float:
     """
     parses the first col and  returns the sample rate
     """
-    channels, sample_rate = get_samplig_config(file_path)
+    channels, sample_rate = get_sampling_config(file_path)
     return sample_rate
 
 # identify the number of channels and channel names
@@ -47,7 +89,7 @@ def identify_channel_names(file_path: Path) -> List[str]:
     """
     parses the first col and returns the channel names
     """
-    channels, sample_rate = get_samplig_config(file_path)
+    channels, sample_rate = get_sampling_config(file_path)
     return channels
 
 # parse csv into pandas dataframe
@@ -130,6 +172,7 @@ def main():
     parser.add_argument("--plot", "-p", action="store_true", help="Whether to plot the waveform.")
     parser.add_argument("--dp_channel", "-dp", default="CH1V", help="Differential pair channel to plot.")
     parser.add_argument("--dn_channel", "-dn", default="CH2V", help="Differential pair channel to plot.")
+    parser.add_argument("--threshold", "-t", type=float, default=1.5, help="Threshold for digital conversion.")
     args = parser.parse_args()
 
     # get filepath and identify root directory
@@ -144,7 +187,7 @@ def main():
     file_path = f"{file_dir}/{processed_file_name}"
 
     df = parse_csv_to_dataframe(args.file_path)
-    df_dig = make_analog_digital_from_df(df, decimation_factor=args.decimation_factor)
+    df_dig = make_analog_digital_from_df(df, decimation_factor=args.decimation_factor, threshold=args.threshold)
     df_dig.to_csv(file_path, index=False)
 
     # plot if required

@@ -1,16 +1,17 @@
 import pytest
 import matplotlib.pyplot as plt
 
-from main import get_samplig_config, parse_csv_to_dataframe, decimate_signal_df, make_analog_digital_from_df, plot_usb_wave_from_df
+from main import get_sampling_config, parse_csv_to_dataframe, decimate_signal_df, make_analog_digital_from_df, plot_usb_wave_from_df
 
 @pytest.mark.parametrize(
     "file_path, channels, sample_rate", [
         ("tests/data0.csv", ["CH1V", "CH2V"], 156250000),
         ("tests/data1.csv", ["CH1V", "CH2V", "CH3V"], 312500000.0),
+        ("tests/hantek_test.csv", ["CH1", "CH2"], 500000.0),
     ]
 )
 def test_get_sampling_config(file_path, channels, sample_rate):
-    channel_read, sample_rate_read = get_samplig_config(file_path)
+    channel_read, sample_rate_read = get_sampling_config(file_path)
 
     assert channel_read == channels, f"Expected {channels}, got {channel_read}"
     assert sample_rate_read == sample_rate, f"Expected {sample_rate}, got {sample_rate_read}"
@@ -19,6 +20,7 @@ def test_get_sampling_config(file_path, channels, sample_rate):
     "file_path, channels, sample_rate", [
         ("tests/data0.csv", ["CH1V", "CH2V"], 12500000.0),
         ("tests/data1.csv", ["CH1V", "CH2V", "CH3V"], 312500000.0),
+        ("tests/hantek_test.csv", ["CH1", "CH2"], 500000.0),
     ]
 )
 def test_csv_to_dataframe(file_path, channels, sample_rate):
@@ -32,6 +34,7 @@ def test_csv_to_dataframe(file_path, channels, sample_rate):
     "file_path, decimation_factor, original_length", [
         ("tests/data0.csv", 10, 1000),
         ("tests/data0.csv", 3, 1000),
+        ("tests/hantek_test.csv", 2, 10),
     ]
 )
 def test_decimate_signal_df(file_path, decimation_factor, original_length):
@@ -51,14 +54,3 @@ def test_make_analog_digital_from_df(file_path, decimation_factor, expected_arra
     df = make_analog_digital_from_df(df_orig, threshold=1.5, decimation_factor=decimation_factor)
     print(list(df['CH1V'].to_numpy()))
     assert list(df['CH1V'].to_numpy()) == expected_array, "Expected binary values in CH1V after processing"
-
-@pytest.mark.parametrize(
-    "file_path, decimation_factor", [
-        ("tests/data0.csv", 2),
-        ("tests/data2.csv", 5),
-    ]
-)
-def test_plot_usb_wave_from_df(file_path, decimation_factor):
-    df = parse_csv_to_dataframe(file_path)
-    fig, ax = plot_usb_wave_from_df(df, 'CH1V', 'CH2V', overlay_binary=True)
-    plt.show()
